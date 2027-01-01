@@ -1,0 +1,246 @@
+\documentclass[10pt, twocolumn]{article}
+
+% ── Packages ──────────────────────────────────────────────────────────────────
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath, amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage{parskip}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage{abstract}
+\usepackage{microtype}
+
+% ── Page style ────────────────────────────────────────────────────────────────
+\pagestyle{fancy}
+\fancyhf{}
+\rhead{EE142 Project \#1}
+\lhead{3-Floor Elevator Control System}
+\cfoot{\thepage}
+
+% ── Section formatting (IEEE-like) ────────────────────────────────────────────
+\titleformat{\section}{\normalfont\bfseries\scshape}{\Roman{section}.}{0.5em}{}
+\titleformat{\subsection}{\normalfont\itshape}{\Alph{subsection}.}{0.5em}{}
+\setlength{\columnsep}{18pt}
+
+% ── Title ─────────────────────────────────────────────────────────────────────
+\title{\textbf{EE142 Project \#1 Report:\\3-Floor Elevator Control System}}
+\author{Enes Aktürk 2025401237}
+\date{}
+
+% ══════════════════════════════════════════════════════════════════════════════
+\begin{document}
+
+\maketitle
+\thispagestyle{fancy}
+
+% ──────────────────────────────────────────────────────────────────────────────
+\section{Design}
+
+The aim of this project is to design a controller for a 3-floor elevator system.
+The system has \textbf{9 inputs}:
+\begin{itemize}
+  \item \textit{Door sensor} $D$ \quad ($1 = \text{door open}$,\ $0 = \text{door closed}$)
+  \item \textit{Current floor} $E_1E_0$ \quad ($00 = \text{Ground}$,\ $01 = \text{1st}$,\ $10 = \text{2nd}$)
+  \item \textit{Cabin buttons} $B_1, B_2, B_3$ (for Ground, 1st, and 2nd floors)
+  \item \textit{Floor buttons} $F_1, F_2, F_3$ (for Ground, 1st, and 2nd floors)
+\end{itemize}
+
+and \textbf{3 outputs}:
+\begin{itemize}
+  \item \textit{Next floor} $NF1NF0$ \quad ($00 = \text{Ground}$,\ $01 = \text{1st}$,\ $10 = \text{2nd}$)
+  \item \textit{Door operation} $DO$ \quad ($1 = \text{open}$,\ $0 = \text{close}$)
+\end{itemize}
+
+The elevator gives priority to the nearest floor. If two pressed buttons are equidistant from the current floor, upward movement is prioritised. All input combinations are enumerated in \textit{TruthTable1} (provided in the ZIP file and in the end of this file).
+
+
+\subsection{Boolean Simplification}
+
+Cabin and floor buttons carry no priority difference. To reduce complexity, button inputs were merged via OR gates:
+\[
+  R_1 = B_1 + F_1, \quad R_2 = B_2 + F_2, \quad R_3 = B_3 + F_3.
+\]
+This reduces the number of inputs from 9 to 5 (i.e., $R_1, R_2, R_3, E_1, E_0$). The resulting \textit{TruthTable2} is also included in the ZIP file and in the end.
+
+After deriving the truth tables, the output functions were mapped onto Karnaugh maps to obtain minimised Boolean expressions. Gray-code ordering was applied so that adjacent cells differ by exactly one variable. The state $E_1E_0 = 11$ never occurs in practice and was therefore marked as a \textit{don't-care} ($X$) condition to enable larger groupings.I put the K-maps in ZIP file too.
+
+\textbf{Minimised expression for $NF_1$:}
+\[
+  NF_1 = E_1 R_3 + R_1'R_2'R_3 + R_1'R_2'E_1 + E_0R_2'R_3
+\]
+
+Each product term was derived as follows:
+\begin{itemize}
+  \item $E_1R_3$: group where $E_1 = 1$ and $R_3 = 1$ are constant.
+  \item $R_1'R_2'R_3$: group where $R_1 = 0$, $R_2 = 0$, $R_3 = 1$.
+  \item $R_1'R_2'E_1$: group where $R_1 = 0$, $R_2 = 0$, $E_1 = 1$.
+  \item $E_0R_2'R_3$: group where $E_0 = 1$, $R_2 = 0$, $R_3 = 1$ .
+\end{itemize}
+
+\textbf{Minimised expression for $NF_0$:}
+\[
+  NF_0 = E_0 R_2 + E_0 R_1'R_3' + R_1'R_2E_1' + E_1R_2R_3'
+\]
+
+\begin{itemize}
+  \item $E_0 R_2$: $E_0 = 1$, $R_2 = 1$.
+  \item $E_0 R_1'R_3'$: $E_0 = 1$, $R_1 = 0$, $R_3 = 0$.
+  \item $R_1'R_2E_1'$: $R_1 = 0$, $R_2 = 1$, $E_1 = 0$.
+  \item $E_1R_2R_3'$: $E_1 = 1$, $R_2 = 1$, $R_3 = 0$.
+\end{itemize}
+
+\textbf{Minimised expression for $D$ (door output):}
+\[
+  D = E_0 R_2 + E_1 R_3 + E_0'E_1'R_1
+\]
+
+\subsection{Gate Implementation}
+
+I used D like an enable input.$NF_0$ and $NF_1$ are intermediate results computed assuming $D = 0$. When $D = 1$, the elevator cannot move; thus the outputs revert to the current floor:
+\[
+  NF1 = (NF_1 \cdot D') + (E_1 \cdot D)
+\]
+\[
+  NF0 = (NF_0 \cdot D') + (E_0 \cdot D)
+\]
+
+If a button for the current floor is pressed while the door is open, the door remains open.Otherwise it closes. The complete logic was implemented in \textit{LogiSim} using the following components:
+
+\begin{center}
+\begin{tabular}{lc}
+  \toprule
+  \textbf{Gate / IC} & \textbf{Quantity} \\
+  \midrule
+  OR gate  & 8  \\
+  AND gate & 13 \\
+  INVERTER & 6  \\
+  7432 (Quad 2-input OR) & 4 \\
+  7404 (Hex Inverter)    & 1 \\
+  7411 (Triple 3-input AND) & 2 \\
+  7408 (Quad 2-input AND)   & 2 \\
+  \bottomrule
+\end{tabular}
+\end{center}
+
+LogiSim project files are included in the ZIP file.
+
+% ──────────────────────────────────────────────────────────────────────────────
+\section{Testing Procedure}
+
+Testing was performed using the \textit{Test Vector} feature in LogiSim with \textit{TruthTable1} as the reference, since its inputs are $B_1,B_2,B_3,F_1,F_2,F_3$ (not the merged $R$ signals). The truth table was loaded as a \texttt{.txt} file and executed row by row. Each row checks whether the outputs are correct for the given inputs, including priority verification.
+
+A red cell in the result table indicates an error; a \textbf{Passed} status confirms correctness. Because the truth table contains 30 rows, the expected result is:
+\[
+  \texttt{Passed: 30} \quad \texttt{Failed: 0}
+\]
+
+% ──────────────────────────────────────────────────────────────────────────────
+\section{Testing Results}
+
+After loading the truth table, LogiSim converted the don't-care values ($x$) to $U$. Despite this, the simulation produced:
+\[
+  \texttt{Passed: 30} \quad \texttt{Failed: 0}
+\]
+for both the gate-level and IC-level implementations. This confirms that the 3-floor elevator controller was designed correctly. Screenshots of the results are included in the ZIP file.
+
+% ──────────────────────────────────────────────────────────────────────────────
+\section{AI Usage}
+
+ChatGPT was used to improve the academic tone of selected sentences. Claude was used to convert this report into Latex format and to assist in learning to use Overleaf for document preparation.
+
+% ──────────────────────────────────────────────────────────────────────────────
+\begin{table}[h]
+\centering
+\caption*{\textbf{TruthTable1}}
+\scriptsize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{cccccccccccc}
+\toprule
+\textbf{D} & \textbf{E1} & \textbf{E0} & \textbf{B1} & \textbf{B2} & \textbf{B3} & \textbf{F1} & \textbf{F2} & \textbf{F3} & \textbf{NF1} & \textbf{NF0} & \textbf{DO} \\
+\midrule
+0 & 0 & 0 & 0 & 0 & 0 & 0 & 0 & 0 & 0 & 0 & 0 \\
+0 & 0 & 0 & x & x & x & 1 & x & x & 0 & 0 & 1 \\
+0 & 0 & 0 & 1 & x & x & 0 & x & x & 0 & 0 & 1 \\
+0 & 0 & 0 & 0 & x & x & 0 & 1 & x & 0 & 1 & 0 \\
+0 & 0 & 0 & 0 & 1 & x & 0 & 0 & x & 0 & 1 & 0 \\
+0 & 0 & 0 & 0 & 0 & x & 0 & 0 & 1 & 1 & 0 & 0 \\
+0 & 0 & 0 & 0 & 0 & 1 & 0 & 0 & 0 & 1 & 0 & 0 \\
+0 & 0 & 1 & 0 & 0 & 0 & 0 & 0 & 0 & 0 & 1 & 0 \\
+0 & 0 & 1 & x & 0 & 0 & 1 & 0 & 0 & 0 & 0 & 0 \\
+0 & 0 & 1 & 1 & 0 & 0 & 0 & 0 & 0 & 0 & 0 & 0 \\
+0 & 0 & 1 & x & x & x & x & 1 & x & 0 & 1 & 1 \\
+0 & 0 & 1 & x & 1 & x & x & 0 & x & 0 & 1 & 1 \\
+0 & 0 & 1 & x & 0 & x & x & 0 & 1 & 1 & 0 & 0 \\
+0 & 0 & 1 & x & 0 & 1 & x & 0 & 0 & 1 & 0 & 0 \\
+0 & 1 & 0 & 0 & 0 & 0 & 0 & 0 & 0 & 1 & 0 & 0 \\
+0 & 1 & 0 & x & 0 & 0 & 1 & 0 & 0 & 0 & 0 & 0 \\
+0 & 1 & 0 & 1 & 0 & 0 & 0 & 0 & 0 & 0 & 0 & 0 \\
+0 & 1 & 0 & x & x & 0 & x & 1 & 0 & 0 & 1 & 0 \\
+0 & 1 & 0 & x & 1 & 0 & x & 0 & 0 & 0 & 1 & 0 \\
+0 & 1 & 0 & x & x & x & x & x & 1 & 1 & 0 & 1 \\
+0 & 1 & 0 & x & x & 1 & x & x & 0 & 1 & 0 & 1 \\
+1 & 0 & 0 & x & x & x & 1 & x & x & 0 & 0 & 1 \\
+1 & 0 & 0 & 1 & x & x & 0 & x & x & 0 & 0 & 1 \\
+1 & 0 & 0 & 0 & x & x & 0 & x & x & 0 & 0 & 0 \\
+1 & 0 & 1 & x & x & x & x & 1 & x & 0 & 1 & 1 \\
+1 & 0 & 1 & x & 1 & x & x & 0 & x & 0 & 1 & 1 \\
+1 & 0 & 1 & x & 0 & x & x & 0 & x & 0 & 1 & 0 \\
+1 & 1 & 0 & x & x & x & x & x & 1 & 1 & 0 & 1 \\
+1 & 1 & 0 & x & x & 1 & x & x & 0 & 1 & 0 & 1 \\
+1 & 1 & 0 & x & x & 0 & x & x & 0 & 1 & 0 & 0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ─────────────────────────────────────────────────────────────────────────────
+-
+\begin{table}[h]
+\centering
+\caption*{\textbf{TruthTable2}}
+\scriptsize
+\setlength{\tabcolsep}{6pt} % Sütun genişliğini ayarlamak için
+\begin{tabular}{cccccccc}
+\toprule
+\textbf{R1} & \textbf{R2} & \textbf{R3} & \textbf{E1} & \textbf{E0} & \textbf{D0} & \textbf{NF1} & \textbf{NF0} \\
+\midrule
+0 & 0 & 0 & 0 & 0 & 0 & 0 & 0 \\
+0 & 0 & 0 & 0 & 1 & 0 & 0 & 1 \\
+0 & 0 & 0 & 1 & 0 & 0 & 1 & 0 \\
+0 & 0 & 0 & 1 & 1 & 0 & 1 & 1 \\
+0 & 0 & 1 & 0 & 0 & 0 & 1 & 0 \\
+0 & 0 & 1 & 0 & 1 & 0 & 1 & 0 \\
+0 & 0 & 1 & 1 & 0 & 1 & 1 & 0 \\
+0 & 0 & 1 & 1 & 1 & 1 & 1 & 0 \\
+0 & 1 & 0 & 0 & 0 & 0 & 0 & 1 \\
+0 & 1 & 0 & 0 & 1 & 1 & 0 & 1 \\
+0 & 1 & 0 & 1 & 0 & 0 & 0 & 1 \\
+0 & 1 & 0 & 1 & 1 & 1 & 0 & 1 \\
+0 & 1 & 1 & 0 & 0 & 0 & 0 & 1 \\
+0 & 1 & 1 & 0 & 1 & 1 & 0 & 1 \\
+0 & 1 & 1 & 1 & 0 & 1 & 1 & 0 \\
+0 & 1 & 1 & 1 & 1 & 1 & 1 & 1 \\
+1 & 0 & 0 & 0 & 0 & 1 & 0 & 0 \\
+1 & 0 & 0 & 0 & 1 & 0 & 0 & 0 \\
+1 & 0 & 0 & 1 & 0 & 0 & 0 & 0 \\
+1 & 0 & 0 & 1 & 1 & 0 & 0 & 0 \\
+1 & 0 & 1 & 0 & 0 & 1 & 0 & 0 \\
+1 & 0 & 1 & 0 & 1 & 0 & 1 & 0 \\
+1 & 0 & 1 & 1 & 0 & 1 & 1 & 0 \\
+1 & 0 & 1 & 1 & 1 & 1 & 1 & 0 \\
+1 & 1 & 0 & 0 & 0 & 1 & 0 & 0 \\
+1 & 1 & 0 & 0 & 1 & 1 & 0 & 1 \\
+1 & 1 & 0 & 1 & 0 & 0 & 0 & 1 \\
+1 & 1 & 0 & 1 & 1 & 1 & 0 & 1 \\
+1 & 1 & 1 & 0 & 0 & 1 & 0 & 0 \\
+1 & 1 & 1 & 0 & 1 & 1 & 0 & 1 \\
+1 & 1 & 1 & 1 & 0 & 1 & 1 & 0 \\
+1 & 1 & 1 & 1 & 1 & 1 & 1 & 1 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\end{document}
